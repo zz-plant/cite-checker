@@ -58,6 +58,7 @@ export default defineConfig({
     frontmatterBlocks: ["evidenceSources", "artifacts"], // default
     claimKey: "claim", // default
     urlKey: "href", // default
+    quoteKey: "quote", // default
   },
 
   check: {
@@ -149,6 +150,41 @@ evidenceSources:
       captured: "2023-02-05"
 ```
 
+## Quotes
+
+A citation can carry the passage it was cited for. When it does, `check` reads the page as
+text and looks for the passage, so a source that still answers after the passage was edited
+out fails.
+
+```yaml
+evidenceSources:
+  - claim: "The service handled a million requests a day by 2023."
+    href: "https://example.com/press/2023-02-01"
+    quote: "now handles more than one million requests every day"
+```
+
+In a TypeScript or JavaScript record, `quote` is a property beside `href`. The quote belongs
+to the entry's own URL; a nested `archived:` capture is checked for liveness only. Matching
+ignores letter case, runs of whitespace, curly against straight quote marks, dash variants,
+and `…` against `...`; a quote under 15 characters must match exactly.
+
+- The quote found: `PASS`.
+- A page read in full without the quote: `FAIL`, with the detail `quote not found` and the
+  missing passage.
+- A page that cannot be read as text: `UNKNOWN`. That covers PDFs, a host that refuses the
+  request, a body cut off at 5 MB before the quote turned up, and a page with almost no
+  text.
+
+The snapshot records the outcome per source as `quoteCheck`: `found`, `not-found` or
+`unchecked`.
+
+Limits. A page that builds its text with JavaScript is read as the server sent it, so the
+quote may be missing from it when a browser would show it. A paywall or consent wall serves
+its own text in place of the article and reads the same way: a `FAIL` on such a page needs
+a look in a browser before anyone edits the citation. A DOI's quote is looked for on the
+publisher's page, which often refuses automated clients. And a found quote shows the page
+still carries the passage, not that the passage supports the claim.
+
 ## As a library
 
 ```ts
@@ -193,10 +229,10 @@ point at (your evidence schema, your poisoned-sources list, your resolved-findin
 
 ## What it is not
 
-It checks **liveness**, not **support**. Whether the source says what the claim says is a
-reading task, and the skills above are about doing that reading well. A link checker for
-every link on a site is a different tool; use [lychee](https://github.com/lycheeverse/lychee)
-for that.
+It checks **liveness**, and with a quote, that the passage is still there; it does not
+check **support**. Whether the source says what the claim says is a reading task, and the
+skills above are about doing that reading well. A link checker for every link on a site is
+a different tool; use [lychee](https://github.com/lycheeverse/lychee) for that.
 
 ## License
 

@@ -15,10 +15,13 @@
  * no network at all. Add your own for arXiv, PubMed, ISBN or anything else
  * with a resolver.
  *
- * This checks liveness only. Whether the source *says what the claim says*
- * is a reading task — see skills/evidence-custody/SKILL.md.
+ * A citation that declares a quote is also held to it: a live page must
+ * still contain the passage for PASS (see quote.ts). Whether the source *says
+ * what the claim says* is still a reading task — see
+ * skills/evidence-custody/SKILL.md.
  */
 import type { SourceRef } from "./extract.ts";
+import { quoteOutcome, readText, type QuoteCheck, type QuoteOutcome } from "./quote.ts";
 
 export type Verdict = "PASS" | "FAIL" | "UNKNOWN";
 
@@ -26,6 +29,8 @@ export interface SourceResult extends SourceRef {
   status: number | null;
   verdict: Verdict;
   detail: string;
+  /** Present when the citation declares a quote. */
+  quoteCheck?: QuoteCheck;
 }
 
 export interface HostRule {
@@ -211,15 +216,62 @@ export const crossrefDoi: Resolver = {
 
 export const DEFAULT_RESOLVERS: Resolver[] = [secArchiveStructure, crossrefDoi];
 
+/** A live result held to its quotes. A missing quote's reason replaces "resolved". */
+function held(result: SourceResult, outcome: QuoteOutcome): SourceResult {
+  return {
+    ...result,
+    verdict: outcome.verdict,
+    quoteCheck: outcome.quoteCheck,
+    detail: outcome.verdict === "FAIL" ? outcome.detail : `${result.detail}; ${outcome.detail}`,
+  };
+}
+
+/**
+ * A resolver's PASS for a citation with quotes. The registry record proves
+ * the document exists, not what its page says, so the page is read too.
+ */
+async function quotesOnPage(
+  result: SourceResult,
+  quotes: string[],
+  options: CheckOptions
+): Promise<SourceResult> {
+  const unchecked = (problem: string) => held(result, quoteOutcome({ problem }, quotes));
+  try {
+    const res = await (options.fetch ?? fetch)(result.url, {
+      method: "GET",
+      redirect: "follow",
+      headers: headersFor(result.url, options),
+      signal: AbortSignal.timeout(options.timeoutMs ?? 30_000),
+    });
+    if (!res.ok) {
+      await res.body?.cancel();
+      return unchecked(`page responded ${res.status}`);
+    }
+    return held(result, quoteOutcome(await readText(res), quotes));
+  } catch (error) {
+    return unchecked(`could not read the page: ${getErrorMessage(error)}`);
+  }
+}
+
 /** One source, one verdict. */
 export async function checkSource(ref: SourceRef, options: CheckOptions): Promise<SourceResult> {
+  const result = await liveness(ref, options);
+  // A source that is gone or refused was never searched for its quotes.
+  return ref.quotes?.length && !result.quoteCheck ? { ...result, quoteCheck: "unchecked" } : result;
+}
+
+async function liveness(ref: SourceRef, options: CheckOptions): Promise<SourceResult> {
   const doFetch = options.fetch ?? fetch;
   const timeoutMs = options.timeoutMs ?? 30_000;
   const ctx: ResolverContext = { userAgent: options.userAgent, fetch: doFetch, timeoutMs };
+  const quotes = ref.quotes ?? [];
 
   for (const resolver of options.resolvers ?? DEFAULT_RESOLVERS) {
     const result = await resolver.check(ref, ctx);
-    if (result) return result;
+    if (!result) continue;
+    return result.verdict === "PASS" && quotes.length
+      ? quotesOnPage(result, quotes, options)
+      : result;
   }
 
   const refusals = options.refusalStatuses ?? DEFAULT_REFUSAL_STATUSES;
@@ -232,7 +284,15 @@ export async function checkSource(ref: SourceRef, options: CheckOptions): Promis
       signal: AbortSignal.timeout(timeoutMs),
     });
     const host = new URL(ref.url).hostname;
-    if (res.ok) return { ...ref, status: res.status, verdict: "PASS", detail: "resolved" };
+    if (res.ok) {
+      const live: SourceResult = {
+        ...ref,
+        status: res.status,
+        verdict: "PASS",
+        detail: "resolved",
+      };
+      return quotes.length ? held(live, quoteOutcome(await readText(res), quotes)) : live;
+    }
     if (refusals.includes(res.status)) {
       const known = hostRule(host, hosts)?.knownBlocker === true;
       return {

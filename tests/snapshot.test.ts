@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { readSnapshot, toSnapshot } from "../src/snapshot.ts";
+import { readSnapshot, SNAPSHOT_SCHEMA, toSnapshot } from "../src/snapshot.ts";
 import type { SourceResult } from "../src/check.ts";
 
 const r = (
@@ -57,5 +57,25 @@ describe("snapshot", () => {
     expect(counts).toEqual({ cited: 4, live: 2, unverifiable: 1, broken: 1 });
     expect(lookup("https://x.test/3")?.verdict).toBe("FAIL");
     expect(lookup("https://nowhere.test/")).toBeUndefined();
+  });
+
+  test("carries the quote check, and prefers it between equal verdicts", () => {
+    const snap = toSnapshot(
+      [
+        r("a.md", "https://x.test/1", "PASS"),
+        { ...r("b.md", "https://x.test/1", "PASS"), quoteCheck: "found" },
+        { ...r("a.md", "https://x.test/2", "FAIL"), quoteCheck: "not-found" },
+        r("b.md", "https://x.test/2", "PASS"),
+        r("a.md", "https://x.test/3", "PASS"),
+      ],
+      "2026-09-17"
+    );
+    expect(snap.sources.map((s) => s.quoteCheck)).toEqual(["found", "not-found", undefined]);
+    expect("quoteCheck" in snap.sources[2]!).toBe(false);
+    expect(SNAPSHOT_SCHEMA.properties.sources.items.properties.quoteCheck.enum).toEqual([
+      "found",
+      "not-found",
+      "unchecked",
+    ]);
   });
 });

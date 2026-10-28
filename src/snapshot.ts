@@ -11,15 +11,23 @@
  * A verdict is a fact about a fetch, not a grade on the claim. PASS means the
  * URL answered with the document. UNKNOWN means the host refused an automated
  * client, which says nothing either way. FAIL means the source stopped
- * answering, and the page that cites it should say so.
+ * answering, or stopped carrying the quote it was cited for, and the page
+ * that cites it should say so. `quoteCheck` tells those two apart.
  */
 import type { SourceResult, Verdict } from "./check.ts";
+import type { QuoteCheck } from "./quote.ts";
 
 export interface SourceCheck {
   url: string;
   verdict: Verdict;
   status: number | null;
   detail: string;
+  /**
+   * Present when a citation of the URL declares a quote: "found" on the page,
+   * "not-found" on a page read in full, or "unchecked" when the page could not
+   * be read as text.
+   */
+  quoteCheck?: QuoteCheck;
 }
 
 export interface SourceCheckSnapshot {
@@ -39,15 +47,24 @@ export interface SourceCheckCounts {
 /**
  * Collapse per-file results to one entry per URL. The worst verdict wins
  * when a URL was checked more than once and the answers disagree: FAIL over
- * UNKNOWN over PASS.
+ * UNKNOWN over PASS. Between equal verdicts, one with a quote check wins.
  */
 export function toSnapshot(results: SourceResult[], checkedAt: string): SourceCheckSnapshot {
   const rank: Record<Verdict, number> = { PASS: 0, UNKNOWN: 1, FAIL: 2 };
   const byUrl = new Map<string, SourceCheck>();
   for (const r of results) {
-    const entry = { url: r.url, verdict: r.verdict, status: r.status, detail: r.detail };
+    const entry: SourceCheck = {
+      url: r.url,
+      verdict: r.verdict,
+      status: r.status,
+      detail: r.detail,
+    };
+    if (r.quoteCheck) entry.quoteCheck = r.quoteCheck;
     const existing = byUrl.get(r.url);
-    if (!existing || rank[r.verdict] > rank[existing.verdict]) byUrl.set(r.url, entry);
+    const order = existing ? rank[r.verdict] - rank[existing.verdict] : 1;
+    if (order > 0 || (order === 0 && entry.quoteCheck && !existing?.quoteCheck)) {
+      byUrl.set(r.url, entry);
+    }
   }
   return { checkedAt, sources: [...byUrl.values()].sort((a, b) => a.url.localeCompare(b.url)) };
 }
@@ -88,6 +105,7 @@ export const SNAPSHOT_SCHEMA = {
           verdict: { enum: ["PASS", "FAIL", "UNKNOWN"] },
           status: { type: ["integer", "null"] },
           detail: { type: "string" },
+          quoteCheck: { enum: ["found", "not-found", "unchecked"] },
         },
       },
     },

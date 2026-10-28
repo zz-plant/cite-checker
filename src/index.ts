@@ -4,6 +4,7 @@ export {
   maskCode,
   objectSpans,
   sourcesIn,
+  stringAt,
   urlsIn,
   type ExtractOptions,
   type SourceRef,
@@ -28,6 +29,19 @@ export {
   type SourceResult,
   type Verdict,
 } from "./check.ts";
+export {
+  decodeEntities,
+  findQuote,
+  MAX_PAGE_BYTES,
+  MIN_FOLDED_QUOTE,
+  MIN_PAGE_CHARS,
+  pageText,
+  quoteOutcome,
+  readText,
+  type PageText,
+  type QuoteCheck,
+  type QuoteOutcome,
+} from "./quote.ts";
 export {
   readSnapshot,
   SNAPSHOT_SCHEMA,

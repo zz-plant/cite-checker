@@ -28,6 +28,8 @@ years after the program was folded into another one — liveness passes the whol
 
 When you verify support, quote the sentence in the source that carries the claim. If you
 cannot find one, the claim is not sourced, whatever the `href` says.
+Record that sentence as the citation's `quote:`, and `cite-checker check` fails the source
+when the page stops carrying it.
 
 ### Do not trust a generic link checker for cited sources
 

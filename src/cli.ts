@@ -52,6 +52,13 @@ async function check(args: string[]): Promise<number> {
     console.log(
       `\n${results.length} cited sources — ${results.length - fails - unknown} verified, ${unknown} unverifiable by machine, ${fails} broken`
     );
+    const quoted = results.filter((r) => r.quoteCheck);
+    if (quoted.length) {
+      const n = (check: string) => quoted.filter((r) => r.quoteCheck === check).length;
+      console.log(
+        `${quoted.length} with a quote — ${n("found")} found on the page, ${n("not-found")} not found, ${n("unchecked")} not checked`
+      );
+    }
     if (unknown) console.log("Unverifiable is not passing. Read those by hand.");
   }
 

@@ -217,3 +217,116 @@ describe("a run", () => {
     expect(seen).toEqual(["https://example.org/gone FAIL", "https://example.org/here PASS"]);
   });
 });
+
+describe("quotes", () => {
+  const quote = "The video was shot over two days in a warehouse.";
+  const filler = "A paragraph about the making of the video. ".repeat(6);
+  const page =
+    (body: string, type = "text/html") =>
+    () =>
+      new Response(`<html><body><p>${filler}</p><p>${body}</p></body></html>`, {
+        headers: { "content-type": type },
+      });
+  const ref = { file: "x.md", url: "https://example.org/page", quotes: [quote] };
+
+  test("a live page that still holds the quote is PASS", async () => {
+    const r = await checkSource(
+      ref,
+      options(fakeFetch({ "https://example.org/page": page(`Intro. ${quote}`) }))
+    );
+    expect(r).toMatchObject({
+      verdict: "PASS",
+      status: 200,
+      quoteCheck: "found",
+      detail: "resolved; quote found",
+    });
+  });
+
+  test("a live page without the quote is FAIL with its own reason", async () => {
+    const r = await checkSource(
+      ref,
+      options(fakeFetch({ "https://example.org/page": page("The passage was edited out.") }))
+    );
+    expect(r).toMatchObject({ verdict: "FAIL", status: 200, quoteCheck: "not-found" });
+    expect(r.detail).toBe(`quote not found: “${quote}”`);
+  });
+
+  test("a page that can't be read as text is UNKNOWN, never PASS", async () => {
+    const r = await checkSource(
+      ref,
+      options(fakeFetch({ "https://example.org/page": page(quote, "application/pdf") }))
+    );
+    expect(r).toMatchObject({ verdict: "UNKNOWN", status: 200, quoteCheck: "unchecked" });
+    expect(r.detail).toBe(
+      "resolved; quote not checked: page is application/pdf, not HTML or plain text"
+    );
+  });
+
+  test("a body that stops arriving ends the read at the deadline", async () => {
+    // Like a real fetch, the body fails when the request signal aborts.
+    const stall = (async (_: unknown, init?: RequestInit) => {
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode(`<html><body><p>${filler}`));
+          init?.signal?.addEventListener("abort", () => controller.error(init.signal!.reason));
+        },
+      });
+      return new Response(body, { headers: { "content-type": "text/html" } });
+    }) as unknown as typeof fetch;
+    const started = Date.now();
+    const r = await checkSource(ref, options(stall, { timeoutMs: 300 }));
+    expect(Date.now() - started).toBeLessThan(2_000);
+    expect(r).toMatchObject({ verdict: "UNKNOWN", quoteCheck: "unchecked" });
+    expect(r.detail).toContain("could not read the page body");
+  });
+
+  test("a gone or refused source keeps its verdict, with the quote unchecked", async () => {
+    const gone = await checkSource(ref, options(fakeFetch({ "https://example.org/page": 404 })));
+    expect(gone).toMatchObject({
+      verdict: "FAIL",
+      quoteCheck: "unchecked",
+      detail: "responded 404",
+    });
+    const refused = await checkSource(ref, options(fakeFetch({ "https://example.org/page": 403 })));
+    expect(refused).toMatchObject({ verdict: "UNKNOWN", quoteCheck: "unchecked" });
+  });
+
+  test("a source with no quote is not read and carries no quote check", async () => {
+    const r = await checkSource(
+      { file: "x.md", url: "https://example.org/page" },
+      options(fakeFetch({ "https://example.org/page": page("anything", "application/pdf") }))
+    );
+    expect(r.verdict).toBe("PASS");
+    expect("quoteCheck" in r).toBe(false);
+  });
+
+  test("a resolver's PASS is held to the quote on the page itself", async () => {
+    const doi = { file: "x.md", url: "https://doi.org/10.1000/xyz", quotes: [quote] };
+    const crossref = () =>
+      Response.json({ message: { title: ["A Paper"], author: [{ family: "Lovelace" }] } });
+    const blocked = await checkSource(
+      doi,
+      options(
+        fakeFetch({
+          "https://api.crossref.org/works/10.1000/xyz": crossref,
+          "https://doi.org/": 403,
+        })
+      )
+    );
+    expect(blocked).toMatchObject({ verdict: "UNKNOWN", quoteCheck: "unchecked" });
+    expect(blocked.detail).toBe(
+      "Crossref: “A Paper” — Lovelace; quote not checked: page responded 403"
+    );
+
+    const open = await checkSource(
+      doi,
+      options(
+        fakeFetch({
+          "https://api.crossref.org/works/10.1000/xyz": crossref,
+          "https://doi.org/": page(quote),
+        })
+      )
+    );
+    expect(open).toMatchObject({ verdict: "PASS", quoteCheck: "found" });
+  });
+});
