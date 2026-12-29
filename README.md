@@ -34,7 +34,7 @@ record carrying a claim key in TypeScript or JavaScript data files.
 ## Install
 
 ```sh
-bun add -d cite-checker
+bun add -d github:zz-plant/cite-checker#main
 ```
 
 It runs under [Bun](https://bun.sh). The library uses only standard APIs and `tinyglobby`.
