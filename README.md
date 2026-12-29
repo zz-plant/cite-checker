@@ -20,6 +20,12 @@ cites fail on every run. Readers also never see the result.
   date beside each citation, a notice on the one that stopped answering, the counts in the
   footer. Pair it with the Wayback command so a dead source still has somewhere to point.
 
+<p align="center">
+  <img src="docs/readme/check.svg" alt="A looping terminal clip of cite-checker on three sources: one answers with 200 and is verified, one refuses with 403 and is unverifiable by machine, one is gone with 404 and is broken. Then the saved source-checks.json with the verdicts UNKNOWN, FAIL and PASS" width="664">
+</p>
+
+A real run on a demo page. A small local server stands in for the three sources, so one answers, one refuses and one is gone.
+
 It only collects URLs that back claims. A nav item and a citation share the same
 `label:` + `href:` shape, so the neighbouring key can't tell them apart. `cite-checker` goes
 by block instead: named frontmatter blocks in Markdown, and the brace-balanced
