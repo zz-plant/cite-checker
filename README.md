@@ -34,8 +34,6 @@ record carrying a claim key in TypeScript or JavaScript data files.
 bun add -d github:zz-plant/cite-checker#main
 ```
 
-This installs from GitHub, because the package isn't on npm yet.
-
 It runs under [Bun](https://bun.sh). The library uses only standard APIs and `tinyglobby`.
 
 ## Configure
