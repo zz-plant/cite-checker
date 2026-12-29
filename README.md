@@ -2,26 +2,23 @@
 
 Checks that the sources behind a site's claims still answer, and publishes the result.
 
-Most link checkers answer one question: does the URL resolve? For a site whose point is
-that its claims can be checked, that is the wrong question twice over. A refused request
-(401, 403, 429, 503) proves nothing either way, and a generic checker has to pick between
-counting it as a pass (so a broken link on a bot-blocking host passes forever) or as a
-failure (so a quarter of the hosts a careful site cites fail on every run). And a check
-nobody can see is a check nobody trusts.
+Most link checkers only ask whether a URL resolves. A refused request (401, 403, 429, 503)
+doesn't answer that, so a generic checker has to pick. Counted as a pass, a broken link on a
+bot-blocking host passes forever. Counted as a failure, a quarter of the hosts a careful site
+cites fail on every run. Readers also never see the result.
 
 `cite-checker` does three things differently:
 
 - **A third verdict.** Every source is `PASS`, `FAIL` or `UNKNOWN`. A refusal is `UNKNOWN`
-  and is never counted as a pass. Hosts you know refuse everything are labelled as such so
-  they stop hiding the ones worth a look.
+  and is never counted as a pass. You can label hosts that refuse everything, so
+  the refusals worth a look stand out.
 - **Identifier resolvers.** A DOI is checked through Crossref's open API (which also returns
   title and author order) rather than the blocked `doi.org` redirect. A malformed SEC
   archive path fails with no network call. Add your own resolver for arXiv, PubMed, ISBN or
   a registry of your own.
 - **A committed snapshot.** `--write` records the run as JSON your site can render: the
   date beside each citation, a notice on the one that stopped answering, the counts in the
-  footer. The snapshot is what the tool wrote; nothing is retyped. Pair it with the Wayback
-  command so a dead source still has somewhere to point.
+  footer. Pair it with the Wayback command so a dead source still has somewhere to point.
 
 <p align="center">
   <img src="docs/readme/check.svg" alt="A looping terminal clip of cite-checker on three sources: one answers with 200 and is verified, one refuses with 403 and is unverifiable by machine, one is gone with 404 and is broken. Then the saved source-checks.json with the verdicts UNKNOWN, FAIL and PASS" width="664">
@@ -30,8 +27,8 @@ nobody can see is a check nobody trusts.
 A real run on a demo page. A small local server stands in for the three sources, so one answers, one refuses and one is gone.
 
 It only collects URLs that back claims. A nav item and a citation share the same
-`label:` + `href:` shape, so scoping by adjacent key cannot tell them apart; `cite-checker`
-scopes by block instead: named frontmatter blocks in Markdown, and the brace-balanced
+`label:` + `href:` shape, so the neighbouring key can't tell them apart. `cite-checker` goes
+by block instead: named frontmatter blocks in Markdown, and the brace-balanced
 record carrying a claim key in TypeScript or JavaScript data files.
 
 ## Install
@@ -99,10 +96,9 @@ cite-checker archive --write  # insert `archived: { href, captured }` after each
 cite-checker archive --save   # ask the Wayback Machine to capture sources it has never seen
 ```
 
-Sources are checked one at a time with a short pause. That is deliberate: SEC and the
-Wayback Machine both throttle bursts, and a throttled run reads as a page of false
-`UNKNOWN`s. A `FAIL` is retried once before it is reported, so a transient timeout does not
-train everyone to ignore the check.
+Sources are checked one at a time with a short pause, because SEC and the Wayback Machine
+both throttle bursts and a throttled run gives a page of false `UNKNOWN`s. A `FAIL` is
+retried once before it is reported, so one timeout doesn't count as a broken source.
 
 ### The snapshot
 
@@ -142,9 +138,8 @@ The snapshot's shape is exported as `SNAPSHOT_SCHEMA` (JSON Schema) for validati
 
 ### Archiving
 
-`archive` reads the same frontmatter blocks line by line, on purpose: evidence blocks are
-comment-heavy, and a YAML round-trip would drop the comments a writer would then have to
-restore. The capture is inserted directly after the `href:` line of each entry:
+`archive` reads the same frontmatter blocks line by line, because a YAML round-trip would
+drop the comments in them. The capture is inserted directly after the `href:` line of each entry:
 
 ```yaml
 evidenceSources:
@@ -185,24 +180,23 @@ const snapshot = toSnapshot(results, new Date().toISOString().slice(0, 10));
 ## Skills
 
 `skills/` holds two agent skills (Claude Code, Gemini CLI, Antigravity and anything else
-that reads `SKILL.md`) that carry the methodology the tool is one part of:
+that reads `SKILL.md`) for the reading and judgement around it:
 
-- **evidence-custody** — the three checks that must never be reported as each other
-  (liveness, support, provenance), the three provenance tiers (sourced, artifact, attested),
-  host-routing notes, the drift loop, and the failure modes to look for by name.
-- **claim-adversary** — the self-audit: build the strongest case that each claim is wrong,
-  inflated or unsupported, then check it. Attack patterns in order of yield, what counts as
-  a finding, and how to keep a ledger across runs.
+- **evidence-custody**: the three checks to keep apart (liveness, support, provenance), the
+  three provenance tiers (sourced, artifact, attested), notes on fetching from particular
+  hosts, the drift loop, and the common failures to look for.
+- **claim-adversary**: the self-audit. Build the strongest case that each claim is wrong,
+  inflated or unsupported, then check it. It covers which attacks find the most, what
+  counts as a finding, and how to keep a ledger across runs.
 
 Copy them into your project's skills directory and add the site-specific sections they
 point at (your evidence schema, your poisoned-sources list, your resolved-findings ledger).
 
 ## What it is not
 
-It checks **liveness**, not **support**. Whether the source says what the claim says is a
-reading task, and the skills above are about doing that reading well. A link checker for
-every link on a site is a different tool; use [lychee](https://github.com/lycheeverse/lychee)
-for that.
+It checks **liveness**, not **support**: someone still has to read the source to see whether
+it says what the claim says, and the skills above help with that. To check every link on a
+site, use [lychee](https://github.com/lycheeverse/lychee).
 
 ## License
 
